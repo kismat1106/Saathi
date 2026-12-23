@@ -1,0 +1,196 @@
+import {
+  state,
+  db,
+  read,
+  watch,
+  el,
+  row,
+  actions,
+  button,
+  date,
+  input,
+  label,
+  select,
+  submit,
+  save,
+  update,
+  toast,
+} from "./supabase.js";
+const statuses = ["Pending", "Printing", "Printed", "Picked Up", "Rejected"];
+const bucket = () => db.storage.from("print-files");
+function safeLink(value) {
+  const url = new URL(value);
+  if (url.protocol !== "https:" || url.username || url.password)
+    throw Error("Use a public HTTPS sharing link.");
+  return url.href;
+}
+export function printing(view) {
+  const file = input("file", 80, false),
+    link = input("url", 2048, false),
+    copies = input("number"),
+    color = select(["B&W", "Color"]),
+    sides = select(["Single-sided", "Double-sided"]),
+    size = select(["A4", "A3", "Letter"]),
+    notes = input("textarea", 1000, false);
+  file.accept = "application/pdf,image/jpeg,image/png";
+  Object.assign(copies, { min: 1, max: 100, defaultValue: 1 });
+  const form = el(
+    "form",
+    "card",
+    label("PDF, JPEG or PNG · up to 10 MB", file),
+    label("Or paste an HTTPS sharing link", link),
+    el(
+      "div",
+      "grid",
+      label("Copies", copies),
+      label("Ink", color),
+      label("Sides", sides),
+      label("Page size", size),
+    ),
+    label("Notes (optional)", notes),
+    save("Submit print request"),
+  );
+  view.append(form, el("h2", "", "My requests"));
+  const load = queue(view);
+  let uploaded;
+  submit(form, async () => {
+    const source = file.files[0];
+    if (!!source === !!link.value) throw Error("Choose one file or one link.");
+    const job = {
+      copies: +copies.value,
+      color_mode: color.value,
+      sides: sides.value,
+      page_size: size.value,
+      notes: notes.value.trim(),
+    };
+    if (source) {
+      const ext = {
+        "application/pdf": "pdf",
+        "image/jpeg": "jpg",
+        "image/png": "png",
+      }[source.type];
+      if (!ext || !source.size || source.size > 10485760)
+        throw Error("Choose a PDF, JPEG or PNG up to 10 MB.");
+      if (uploaded?.source !== source) {
+        const path = state.me.id + "/" + crypto.randomUUID() + "." + ext;
+        await read(bucket().upload(path, source));
+        uploaded = { source, path };
+      }
+      job.file_path = uploaded.path;
+    } else job.link = safeLink(link.value);
+    await read(db.from("print_requests").insert(job));
+    uploaded = null;
+    form.reset();
+    toast("Request submitted");
+    load();
+  });
+}
+export function queue(view, manage = false) {
+  const filter = select(["All", ...statuses]),
+    list = el("div", "stack");
+  if (manage) view.append(label("Status", filter));
+  view.append(list);
+  const load = watch(
+    "print_requests",
+    () => {
+      let query = db
+        .from("print_requests")
+        .select(manage ? "*, profiles(full_name,section)" : "*")
+        .order("created_at", { ascending: false });
+      if (!manage) query = query.eq("user_id", state.me.id);
+      if (filter.value !== "All") query = query.eq("status", filter.value);
+      return read(query);
+    },
+    (items) => {
+      list.replaceChildren();
+      if (!items.length)
+        list.append(
+          el(
+            "p",
+            "card",
+            filter.value === "All"
+              ? "No print requests yet."
+              : "No requests match this status.",
+          ),
+        );
+      for (const j of items) {
+        const card = el(
+          "article",
+          "",
+          row(el("span", "tag", j.status), date(j.created_at)),
+        );
+        if (manage)
+          card.append(
+            el("h2", "", j.profiles.full_name + " · " + j.profiles.section),
+          );
+        card.append(
+          el(
+            "p",
+            "",
+            [j.copies + " × " + j.page_size, j.color_mode, j.sides].join(" · "),
+          ),
+          el("p", "", j.notes || ""),
+        );
+        const controls = actions();
+        if (j.link) {
+          try {
+            const href = safeLink(j.link);
+            const a = el("a", "", "Open " + new URL(href).hostname);
+            Object.assign(a, {
+              href,
+              target: "_blank",
+              rel: "noopener noreferrer",
+            });
+            controls.append(a);
+          } catch {
+            controls.append("Invalid link");
+          }
+        } else if (j.cleaned_at) controls.append("File removed");
+        else
+          controls.append(
+            button("Download file", async () => {
+              const { signedUrl } = await read(
+                bucket().createSignedUrl(j.file_path, 60, { download: true }),
+              );
+              location.assign(signedUrl);
+            }),
+          );
+        if (manage) {
+          const status = select(statuses, j.status);
+          controls.append(
+            label("Change status", status),
+            button("Update", async () => {
+              await update("print_requests", j.id, { status: status.value });
+              toast("Status updated");
+              load();
+            }),
+          );
+          if (
+            j.file_path &&
+            !j.cleaned_at &&
+            ["Picked Up", "Rejected"].includes(j.status)
+          ) {
+            controls.append(
+              button(
+                "Delete file & clean storage",
+                async () => {
+                  if (!confirm("Permanently remove this upload?")) return;
+                  await read(bucket().remove([j.file_path]));
+                  await read(db.rpc("mark_cleaned", { job_id: j.id }));
+                  toast("File removed");
+                  load();
+                },
+                "danger",
+              ),
+            );
+          }
+        }
+        card.append(controls);
+        list.append(card);
+      }
+    },
+    list,
+  );
+  filter.onchange = load;
+  return load;
+}

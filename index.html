@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Saathi · Class portal</title>
+    <link rel="stylesheet" href="./css/styles.css" />
+    <script type="module" src="./js/app.js"></script>
+  </head>
+  <body>
+    <button hidden id="skip">Skip to content</button>
+    <header>
+      <strong
+        ><svg
+          viewBox="0 0 36 36"
+          width="34"
+          aria-hidden="true"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="3"
+          stroke-linejoin="round"
+        >
+          <path
+            d="M2 12 18 4 34 12 18 20Z M2 19l16 8 16-8 M2 26l16 8 16-8"
+          /></svg
+        >Saathi</strong
+      ><button id="theme" aria-label="Switch theme">☼</button>
+    </header>
+    <main id="gate">
+      <section class="art">
+        <small>CLASS PORTAL</small>
+        <p class="headline">Your class,<br />in one place<span>.</span></p>
+        <p>
+          Catch up on notices, chat with classmates<br />and send files for
+          printing.
+        </p>
+        <svg viewBox="0 0 600 330" aria-hidden="true">
+          <defs>
+            <linearGradient id="sky" x2="0" y2="1">
+              <stop stop-color="#172d42" />
+              <stop offset=".7" stop-color="#429c98" />
+              <stop offset="1" stop-color="#f7cd95" />
+            </linearGradient>
+            <pattern
+              id="windows"
+              width="27"
+              height="39"
+              patternUnits="userSpaceOnUse"
+            >
+              <path fill="#ffdb9d" d="M6 9h11v21H6z" />
+              <path stroke="#214457" d="M11 9v21M6 17h11" />
+            </pattern>
+            <g id="pine" fill="#10283c">
+              <path
+                d="M0 0-19 47-10 44-26 76-15 74-32 105H32L15 74 26 76 10 44 19 47Z"
+              />
+            </g>
+            <g id="wing">
+              <path fill="#24475a" d="M0 0h180v108H0z" />
+              <path fill="#122a40" d="M-9 0 10-24h160L189 0z" />
+              <path fill="url(#windows)" d="M9 5h162v73H9z" />
+            </g>
+          </defs>
+          <path fill="url(#sky)" d="M0 0h600v330H0z" />
+          <circle cx="435" cy="127" r="87" fill="#ffdc9d" opacity=".09" />
+          <circle cx="435" cy="127" r="62" fill="#ffe1ac" />
+          <path
+            fill="#316477"
+            d="M0 119 83 173 163 114 295 209 365 144 446 188 600 78V330H0Z"
+          />
+          <path
+            fill="#1d4858"
+            d="M0 137 192 223 348 174 479 212 600 143V330H0Z"
+          />
+          <path
+            fill="none"
+            stroke="#b9f4df"
+            stroke-width="2"
+            d="M119 74q8 0 11 6 3-6 11-6m18-24q6 0 9 5 3-5 9-5m-74 45q5 0 7 4 3-4 8-4"
+          />
+          <use href="#wing" x="60" y="212" />
+          <use href="#wing" x="360" y="212" />
+          <path fill="#31576a" d="M267 102h66v100h-66z" />
+          <path fill="#10283c" d="M258 104 300 49 342 104Z" />
+          <path stroke="#10283c" stroke-width="3" d="M300 52V17" />
+          <path fill="#70ebca" d="M302 18l33 7-33 8z" />
+          <circle
+            cx="300"
+            cy="132"
+            r="20"
+            fill="#ffe1ac"
+            stroke="#132b40"
+            stroke-width="4"
+          />
+          <path
+            stroke="#132b40"
+            stroke-width="3"
+            fill="none"
+            d="M300 118v14l10 5"
+          />
+          <path fill="#142e43" d="M214 204h172v108H214z" />
+          <path
+            fill="#487580"
+            stroke="#10283c"
+            stroke-width="7"
+            d="M201 206 300 157 399 206Z"
+          />
+          <path
+            stroke="#80afa7"
+            stroke-width="13"
+            d="M234 215v83m33 0v-83m66 0v83m33 0v-83"
+          />
+          <path fill="#ffcf8b" d="M281 300v-44a19 19 0 0 1 38 0v44z" />
+          <path
+            stroke="#558589"
+            stroke-width="7"
+            d="M210 300h180m-190 10h200m-210 10h220"
+          />
+          <use href="#pine" transform="translate(41 120) scale(2)" />
+          <use href="#pine" x="108" y="211" />
+          <use href="#pine" transform="translate(555 95) scale(2.2)" />
+          <use href="#pine" x="480" y="204" />
+          <path
+            fill="#0c2033"
+            d="M0 276q160 12 250 54H0zm600-6q-140 19-249 60h249z"
+          />
+        </svg>
+      </section>
+      <section class="auth">
+        <div class="tabs" role="group" aria-label="Account access">
+          <button id="signin" aria-pressed="true" class="active">Sign in</button
+          ><button id="signup" aria-pressed="false">Sign up</button>
+        </div>
+        <h1 id="auth-title">Welcome back</h1>
+        <p id="intro">Sign in to your class portal.</p>
+        <form
+          id="account"
+          aria-labelledby="auth-title"
+          aria-describedby="intro"
+        >
+          <fieldset hidden disabled>
+            <label
+              >Full name<input
+                name="full_name"
+                autocomplete="name"
+                required
+                maxlength="80"
+            /></label>
+            <label
+              >Section<select name="section" required>
+                <option>ASB</option>
+              </select></label
+            >
+          </fieldset>
+          <label
+            >Email address<input
+              type="email"
+              name="email"
+              placeholder="you@example.com"
+              autocomplete="email"
+              required
+          /></label>
+          <label
+            >Password<input
+              type="password"
+              name="password"
+              placeholder="Enter your password"
+              autocomplete="current-password"
+              required
+          /></label>
+          <button class="primary">Sign in &nbsp; →</button>
+        </form>
+        <p id="setup" role="alert" hidden></p>
+      </section>
+    </main>
+    <div id="portal" hidden>
+      <aside>
+        <nav aria-label="Class portal"></nav>
+        <div id="profile"></div>
+      </aside>
+      <main id="view" aria-labelledby="page-title"></main>
+    </div>
+    <div id="toast" role="status" hidden></div>
+  </body>
+</html>

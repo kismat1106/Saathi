@@ -1,0 +1,171 @@
+import {
+  state,
+  connect,
+  db,
+  read,
+  toast,
+  attempt,
+  button,
+  el,
+  submit,
+  watch,
+  clearListeners,
+  refresh,
+  admin,
+} from "./supabase.js";
+import { notices } from "./notices.js";
+import { chat } from "./chat.js";
+import { printing } from "./print.js";
+import { dashboard } from "./admin.js";
+const $ = (s) => document.querySelector(s);
+function theme(light) {
+  document.documentElement.classList.toggle("light", light);
+  $("#theme").setAttribute("aria-pressed", light);
+  $("#theme").textContent = light ? "☾" : "☼";
+  localStorage.setItem("theme", light ? "light" : "dark");
+}
+theme(localStorage.getItem("theme") === "light");
+$("#theme").onclick = () =>
+  theme(!document.documentElement.classList.contains("light"));
+const form = $("#account"),
+  fields = form.elements;
+let signup = false;
+function mode(create) {
+  signup = create;
+  $("fieldset").hidden = $("fieldset").disabled = !create;
+  $("#signin").classList.toggle("active", !create);
+  $("#signup").classList.toggle("active", create);
+  $("#signin").setAttribute("aria-pressed", !create);
+  $("#signup").setAttribute("aria-pressed", create);
+  $("#account .error")?.remove();
+  $("#auth-title").textContent = create ? "Create account" : "Welcome back";
+  $("#intro").textContent = create
+    ? "Join your class on Saathi."
+    : "Sign in to your class portal.";
+  fields.password.autocomplete = create ? "new-password" : "current-password";
+  $(".primary").textContent = (create ? "Sign up" : "Sign in") + "  →";
+}
+$("#signin").onclick = () => mode(false);
+$("#signup").onclick = () => mode(true);
+submit(form, async () => {
+  if (!db) return toast("Configure Supabase in js/config.js first.");
+  const credentials = {
+    email: fields.email.value.trim(),
+    password: fields.password.value,
+  };
+  if (signup) {
+    const { session } = await read(
+      db.auth.signUp({
+        ...credentials,
+        options: {
+          data: {
+            full_name: fields.full_name.value.trim(),
+            section: fields.section.value,
+          },
+          emailRedirectTo: location.href.split("#")[0],
+        },
+      }),
+    );
+    if (!session) {
+      mode(false);
+      toast("Check your email to confirm your account.");
+    }
+  } else await read(db.auth.signInWithPassword(credentials));
+});
+function route() {
+  clearListeners();
+  const pages = { Notices: notices, Chat: chat, Print: printing };
+  if (admin()) pages.Admin = dashboard;
+  const current =
+    Object.keys(pages).find(
+      (k) => k.toLowerCase() === location.hash.slice(1),
+    ) || "Notices";
+  $("nav").replaceChildren(
+    ...Object.keys(pages).map((k) =>
+      button(
+        k,
+        () => (location.hash = k.toLowerCase()),
+        k === current ? "active" : "",
+      ),
+    ),
+  );
+  const view = $("#view");
+  $("nav .active").setAttribute("aria-current", "page");
+  document.title = current + " · Saathi";
+  const heading = el("h1", "", current);
+  heading.tabIndex = -1;
+  heading.id = "page-title";
+  view.replaceChildren(heading);
+  $("#skip").hidden = false;
+  $("#skip").onclick = () => heading.focus();
+  heading.focus();
+  watch(
+    "sections",
+    () => read(db.from("sections").select().order("name")),
+    (rows) => (state.sections = rows.map((r) => r.name)),
+  );
+  pages[current](view);
+}
+async function boot() {
+  if (!(await connect()))
+    throw Error(
+      "Connect your Supabase project in js/config.js to enable sign-in.",
+    );
+  const { session } = await read(db.auth.getSession());
+  db.auth.onAuthStateChange((event, next) => {
+    if (event !== "INITIAL_SESSION" && session?.user.id !== next?.user.id)
+      location.reload();
+  });
+  state.sections = (await read(db.from("sections").select().order("name"))).map(
+    (r) => r.name,
+  );
+  fields.section.replaceChildren(
+    ...state.sections.map((s) => new Option(s, s, false, s === "ASB")),
+  );
+  if (!session) return;
+  state.me = await read(
+    db.from("profiles").select().eq("id", session.user.id).single(),
+  );
+  $("#gate").hidden = true;
+  $("#portal").hidden = false;
+  $("#profile").append(
+    el("b", "", state.me.full_name),
+    el("small", "", state.me.section + " · " + state.me.role),
+    button("Sign out", () => read(db.auth.signOut({ scope: "local" }))),
+  );
+  window.onhashchange = route;
+  route();
+  const channel = db.channel("portal");
+  const tables = [
+    "messages",
+    "notices",
+    "groups",
+    "sections",
+    "print_requests",
+  ];
+  for (const table of tables)
+    channel.on(
+      "postgres_changes",
+      { event: "*", schema: "public", table },
+      () => refresh(table),
+    );
+  channel.subscribe((status) => {
+    if (status === "SUBSCRIBED") tables.forEach(refresh);
+  });
+  setInterval(() => {
+    if (!document.hidden) tables.forEach(refresh);
+  }, 60000);
+}
+const authSubmit = $("#account .primary");
+authSubmit.disabled = true;
+authSubmit.setAttribute("aria-busy", "true");
+boot()
+  .then(() => {
+    authSubmit.disabled = false;
+  })
+  .catch((e) => {
+    $("#setup").hidden = false;
+    $("#setup").textContent = e.message;
+    authSubmit.disabled = true;
+  })
+  .finally(() => authSubmit.removeAttribute("aria-busy"));
