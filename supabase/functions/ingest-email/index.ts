@@ -34,18 +34,29 @@ Deno.serve(async (request) => {
       body.length > 6000
     )
       return new Response(null, { status: 422 });
+    const messageId = mail?.message_id;
+    if (
+      messageId != null &&
+      (typeof messageId !== "string" || !/^[a-f0-9]{1,64}$/.test(messageId))
+    )
+      return new Response(null, { status: 422 });
     const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     const response = await fetch(
-      Deno.env.get("SUPABASE_URL") + "/rest/v1/notices",
+      Deno.env.get("SUPABASE_URL") +
+        "/rest/v1/notices" +
+        (messageId ? "?on_conflict=gmail_message_id" : ""),
       {
         method: "POST",
         headers: {
           apikey: key,
           Authorization: "Bearer " + key,
           "Content-Type": "application/json",
-          Prefer: "return=minimal",
+          Prefer: messageId
+            ? "resolution=ignore-duplicates,return=minimal"
+            : "return=minimal",
         },
         body: JSON.stringify({
+          ...(messageId ? { gmail_message_id: messageId } : {}),
           title,
           body,
           category: "General",

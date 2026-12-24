@@ -39,6 +39,21 @@ export function printing(view, item) {
     sides = select(["Single-sided", "Double-sided"]),
     size = select(["A4", "A3", "Letter"]),
     notes = input("textarea", 1000, false);
+  const pages = input("number", 5, true);
+  Object.assign(pages, { min: 1, max: 10000, step: 1 });
+  const quote = el(
+    "output",
+    "",
+    "Enter the number of pages to estimate the price.",
+  );
+  function updateQuote() {
+    quote.textContent =
+      pages.validity.valid && copies.validity.valid
+        ? "Estimated total: NPR " +
+          Math.ceil((+pages.value * +copies.value) / 3) * 10
+        : "Enter the number of pages to estimate the price.";
+  }
+  pages.oninput = copies.oninput = updateQuote;
   file.accept = "application/pdf,image/jpeg,image/png";
   Object.assign(copies, { min: 1, max: 100, defaultValue: 1 });
   const form = el(
@@ -54,10 +69,12 @@ export function printing(view, item) {
       "div",
       "grid",
       label("Copies", copies),
+      ...(state.classWorkflow ? [label("Pages per copy", pages)] : []),
       label("Ink", color),
       label("Sides", sides),
       label("Page size", size),
     ),
+    ...(state.classWorkflow ? [quote] : []),
     label("Notes (optional)", notes),
     save("Submit print request"),
   );
@@ -78,6 +95,7 @@ export function printing(view, item) {
       page_size: size.value,
       notes: notes.value.trim(),
     };
+    if (state.classWorkflow) job.pages_per_copy = Number(pages.value);
     if (item) job.material_path = item.pdf_path;
     else if (source) {
       const ext = {
@@ -97,6 +115,7 @@ export function printing(view, item) {
     await read(db.from("print_requests").insert(job));
     uploaded = null;
     form.reset();
+    updateQuote();
     toast("Request submitted");
     if (item) view.close();
     refresh("print_requests");
@@ -148,6 +167,14 @@ export function queue(view, manage = false) {
           ),
           el("p", "", j.notes || ""),
         );
+        if (j.price_npr != null)
+          card.append(
+            el(
+              "p",
+              "",
+              j.pages_per_copy + " pages per copy · NPR " + j.price_npr,
+            ),
+          );
         if (j.material_title) card.append(el("b", "", j.material_title));
         const controls = actions();
         if (j.link) {

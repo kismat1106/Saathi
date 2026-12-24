@@ -1,3 +1,4 @@
+import { enableNotifications, notify } from "./notifications.js";
 import { assignments } from "./assignments.js";
 import {
   state,
@@ -154,6 +155,11 @@ async function boot() {
     state.subjects = [];
     state.teachers = [];
   }
+  if (!state.legacy) {
+    const { error } = await db.from("notices").select("chat_group_id").limit(0);
+    if (error && !["42703", "PGRST204"].includes(error.code)) throw error;
+    state.classWorkflow = !error;
+  }
   $("#gate").hidden = true;
   $("#portal").hidden = false;
   $("#profile").append(
@@ -161,6 +167,8 @@ async function boot() {
     el("small", "", state.me.section + " · " + state.me.role),
     button("Sign out", () => read(db.auth.signOut({ scope: "local" }))),
   );
+  if ("Notification" in window && "serviceWorker" in navigator)
+    $("#profile").append(button("Enable notifications", enableNotifications));
   window.onhashchange = route;
   route();
   const channel = db.channel("portal");
@@ -176,7 +184,28 @@ async function boot() {
     channel.on(
       "postgres_changes",
       { event: "*", schema: "public", table },
-      () => refresh(table),
+      ({ eventType, new: record, old }) => {
+        refresh(table);
+        if (
+          table === "messages" &&
+          eventType === "INSERT" &&
+          record.sender_id !== state.me.id
+        )
+          notify("New chat message");
+        if (
+          table === "notices" &&
+          eventType === "UPDATE" &&
+          record.status === "published" &&
+          old?.status !== "published"
+        )
+          notify("Check Notices for updates");
+        if (
+          table === "print_requests" &&
+          eventType === "UPDATE" &&
+          record.user_id === state.me.id
+        )
+          notify("Your print request was updated");
+      },
     );
   channel.subscribe((status) => {
     if (status === "SUBSCRIBED") tables.forEach(refresh);

@@ -89,3 +89,17 @@ supabase functions deploy ingest-email --project-ref YOUR_PROJECT_REF --no-verif
 Signup is open and section selection is self-reported. Email confirmation does not verify class membership. For a private class, restrict registration with a Supabase before-user-created hook or an approved enrollment list before sharing the site. Section names are public for signup. Profile email and sender names are snapshots taken at signup and message creation respectively.
 
 Treat uploads and external links as untrusted. File type and size limits do not scan content. Monitor storage usage and remove orphaned uploads in the Storage dashboard if a submission fails after upload. Retry failed cleanup to reconcile the request record. Do not delete storage rows with SQL. The default API row limit applies to lists, and chat loads up to the latest 1,000 messages per group. Review quotas, retention and enrollment controls before expanding beyond a small class.
+
+## 8. Route approved emails to chat and estimate print costs
+
+Apply [the class workflow migration](supabase/migrations/20260717_class_workflow.sql) once after the main schema or the Academics upgrade. In Supabase SQL Editor, paste and run the whole migration. Redeploy ingest-email after applying it so scheduled Gmail retries can use the message-ID uniqueness constraint.
+
+In **Admin → Review & Confirm**, tag the email with its subject and track. Choose the target under **Post to chat on approval**, then approve. The chat shows the reviewed title and expandable email text. Both follow the notice's access rules. Open Notices for PDFs. Leave the chat unselected to publish without a chat announcement.
+
+Print pricing uses NPR 10 per started block of three pages across all copies. For instance, 3 pages × 1 copy is NPR 10 and 4 pages × 1 copy is NPR 20. Requesters enter pages per copy and the database computes the quote. Existing requests retain a blank price. The site does not collect payments.
+
+Use **Enable notifications** in your profile to opt in on each device. Browser notifications supplement Realtime while a Saathi tab remains open. On iOS, add Saathi to the Home Screen and open it from there for supported web notifications. Delivery when Saathi is closed requires a push backend.
+
+## 9. Schedule the Gmail bridge
+
+Use the Apps Script project running under the Gmail account that receives the mail. Verify that one safe email labeled Saathi reaches Review & Confirm when you run syncSaathiEmails manually. Then select the clock icon (**Triggers**) and add a trigger with function **syncSaathiEmails**, event source **Time-driven**, type **Minutes timer**, and interval **Every 5 minutes**. Authorize with the receiving account. Keep one trigger for this function. Both the teacher allowlist and manual Saathi label use that schedule.

@@ -600,3 +600,15 @@ body:has(dialog[open]) {
       transform 200ms ease;
   }
 }
+
+.bubble summary {
+  cursor: pointer;
+  font-weight: 650;
+  padding-block: 8px;
+}
+.bubble details p {
+  color: inherit;
+}
+.mine details a {
+  color: inherit;
+}

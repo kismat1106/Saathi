@@ -1,0 +1,10 @@
+{
+  "id": "./",
+  "name": "Saathi",
+  "short_name": "Saathi",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f5f5f7",
+  "theme_color": "#f5f5f7"
+}

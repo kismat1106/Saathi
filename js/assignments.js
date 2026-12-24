@@ -143,6 +143,12 @@ function edit(table, item = {}, review = false) {
     form.append(label("Category", category));
     if (!item.id) form.append(label("Source", source));
   }
+  const chatGroup = select([]);
+  if (review && state.classWorkflow) {
+    const chatField = label("Post to chat on approval", chatGroup);
+    form.append(chatField);
+    loadChatGroups(chatGroup, item, section, chatField);
+  }
   const detach = input("checkbox", 1, false);
   if (admin()) {
     if (item.pdf_path)
@@ -186,7 +192,16 @@ function edit(table, item = {}, review = false) {
     else {
       data.category = category.value;
       if (!item.id) data.source = source.value;
-      if (review) data.status = "published";
+      if (review) {
+        data.status = "published";
+        if (state.classWorkflow) {
+          if (chatGroup.dataset.loading)
+            throw Error(
+              "Chat choices are unavailable. Reopen the review and try again.",
+            );
+          data.chat_group_id = chatGroup.value || null;
+        }
+      }
     }
     const file = pdf.files[0];
     if (file) {
@@ -215,6 +230,42 @@ function edit(table, item = {}, review = false) {
     );
   });
 }
+function loadChatGroups(control, item, section, field) {
+  control.disabled = true;
+  control.dataset.loading = "true";
+  return read(db.from("groups").select("id,name,section").order("name"))
+    .then((groups) => {
+      function populate() {
+        const value = control.value || item.chat_group_id;
+        const eligible = groups.filter(
+          (g) => section.value === "All" || g.section === section.value,
+        );
+        const subject = lookup(state.subjects, item.subject_id)?.name;
+        const exact =
+          subject === "Physics" && item.track
+            ? "Physics - " + item.track
+            : subject;
+        const suggested = eligible.find((g) => g.name === exact);
+        options(
+          control,
+          eligible.map((g) => ({
+            ...g,
+            name: g.name + (g.section ? " · " + g.section : ""),
+          })),
+          "No chat post",
+          value || suggested?.id,
+        );
+      }
+      control.disabled = false;
+      delete control.dataset.loading;
+      section.addEventListener("change", populate);
+      populate();
+    })
+    .catch((error) => {
+      field.append(el("p", "error", error.message));
+    });
+}
+
 async function decide(item, data) {
   await read(
     db

@@ -45,14 +45,17 @@ export function chat(view) {
         ? read(
             db
               .from("messages")
-              .select()
+              .select(
+                state.classWorkflow ? "*, notices(title,body,status)" : "*",
+              )
               .eq("group_id", current)
               .order("created_at", { ascending: false })
               .limit(limit),
           )
         : [],
     (items) => {
-      const key = current + ":" + items.map((i) => i.id).join(",");
+      const key =
+        current + ":" + JSON.stringify(items.map((i) => [i.id, i.notices]));
       if (key === previous) return;
       previous = key;
       const height = history.scrollHeight,
@@ -92,7 +95,20 @@ export function chat(view) {
               "danger",
             ),
           );
-        history.append(el("div", own ? "bubble mine" : "bubble", head, m.body));
+        const bubble = el("div", own ? "bubble mine" : "bubble", head);
+        if (m.notice_id && m.notices?.status === "published") {
+          const link = el("a", "", "Open Notices");
+          link.href = "#notices";
+          const details = el(
+            "details",
+            "",
+            el("summary", "", m.notices.title),
+            el("p", "", m.notices.body),
+            link,
+          );
+          bubble.append(details);
+        } else bubble.append(m.notice_id ? "Notice unavailable" : m.body);
+        history.append(bubble);
       }
       history.scrollTo({
         top: bottom
@@ -108,6 +124,15 @@ export function chat(view) {
     },
     history,
   );
+  if (state.classWorkflow)
+    watch(
+      "notices",
+      () => {
+        load();
+        return null;
+      },
+      () => {},
+    );
   function choose(id) {
     if (current === id) return;
     current = id;
