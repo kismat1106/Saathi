@@ -1,4 +1,5 @@
 import {
+  uploadId,
   state,
   db,
   admin,
@@ -208,7 +209,7 @@ function edit(table, item = {}, review = false) {
       if (file.size > 10485760 || (await file.slice(0, 5).text()) !== "%PDF-")
         throw Error("Select a PDF up to 10 MB.");
       if (uploaded?.file !== file) {
-        const path = crypto.randomUUID() + ".pdf";
+        const path = uploadId() + ".pdf";
         await read(
           files().upload(path, file, { contentType: "application/pdf" }),
         );

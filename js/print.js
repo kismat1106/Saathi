@@ -1,4 +1,5 @@
 import {
+  uploadId,
   state,
   modal,
   refresh,
@@ -106,7 +107,7 @@ export function printing(view, item) {
       if (!ext || !source.size || source.size > 10485760)
         throw Error("Choose a PDF, JPEG or PNG up to 10 MB.");
       if (uploaded?.source !== source) {
-        const path = state.me.id + "/" + crypto.randomUUID() + "." + ext;
+        const path = state.me.id + "/" + uploadId() + "." + ext;
         await read(bucket().upload(path, source));
         uploaded = { source, path };
       }
