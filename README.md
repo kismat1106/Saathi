@@ -2,18 +2,27 @@
 
 A static class portal for GitHub Pages. The browser loads Supabase JS v2 from jsDelivr. There is no build command, Node server or package installation.
 
+## Upgrade an existing Saathi project
+
+Check Table Editor first. If your project already contains the original six Saathi tables and lacks subjects, follow these steps once. A fresh project uses section 1 instead.
+
+1. Back up the current database. In SQL Editor start a new query with `begin;` on its own line.
+2. Copy from the **SAATHI ACADEMICS UPGRADE** marker through the final `commit;` in [schema.sql](supabase/schema.sql). Paste below the first line and run the query. The migration expects the original Saathi constraints and policies.
+3. Verify the buckets and publication described in section 1, then reload the app. Existing notices stay published. Global Maths, Physics and CS groups keep their history under Mathematics, Physics - Theory and Computer Science. The script seeds missing default groups.
+4. Keep your project's existing public connection values and admin accounts. Until the new tables are available, the app can display old notices, chat and print requests. Notice submission and editing require the upgrade.
+
 ## 1. Create the backend
 
 1. Create a fresh Free project in the [Supabase dashboard](https://supabase.com/dashboard). Choose a nearby region and keep the database password private.
 2. Under Authentication → Providers, enable Email with password signup. Enable new user signups and email confirmation. Configure custom SMTP before inviting classmates. Supabase's built-in mailer restricts recipients and delivery rates.
 3. In Authentication → URL Configuration, set the Site URL to `https://kismat1106.github.io/Saathi/`. Add that exact URL and, for local testing, `http://localhost:8000/` to Redirect URLs. Adjust the owner and repository name if using a fork. Keep the trailing slash.
 4. Open SQL Editor → New query. Paste all of [supabase/schema.sql](supabase/schema.sql) and run it **once** before creating users. It runs in one transaction and expects a fresh project with the standard Supabase roles, schemas and publication. Existing permissive policies could grant unintended access on a shared project.
-5. In Storage, verify that the script created **print-files** with Public disabled, a 10 MiB file limit and allowed MIME types `application/pdf`, `image/jpeg`, `image/png`. Leave the generated policies in place. Do not add public access. In Database → Publications, check that `supabase_realtime` includes messages, notices, print_requests, groups and sections.
+5. In Storage, verify that the script created **print-files** with Public disabled, a 10 MiB file limit and allowed MIME types `application/pdf`, `image/jpeg`, `image/png`. Also verify **assignments** is private, PDF only, 10 MiB. Leave the generated policies in place. Do not add public access. In Database → Publications, check that `supabase_realtime` includes messages, notices, assignments, print_requests, groups, subjects, teachers and sections.
 6. Check that the Data API is enabled for the public schema. The script grants only the required table and column permissions to API roles.
 
 ## 2. Connect the frontend
 
-From the project's Connect panel or Settings → API Keys, copy the project URL and publishable key (or legacy anon public key). Paste them between the empty quotes in [js/config.js](js/config.js), in SUPABASE_URL and SUPABASE_ANON_KEY respectively. Every visitor can read this file. **Never include a secret key, service_role key or database password.**
+From the project's Connect panel or Settings → API Keys, copy the project URL and publishable key (or legacy anon public key). For a new project replace the two existing string values in [js/config.js](js/config.js), in SUPABASE_URL and SUPABASE_ANON_KEY respectively. Every visitor can read this file. **Never include a secret key, service_role key or database password.**
 
 From the repository root run the following command.
 
@@ -46,6 +55,34 @@ Verify the returned account and reload the portal. Admin → Users can promote o
 - Submit a small PDF and a separate HTTPS sharing link as a student. Give the printer access to external documents. Check that another student cannot see these requests. Download the PDF from Admin → Print queue. Signed download URLs expire after 60 seconds.
 - Move the job through Pending, Printing, Printed and Picked Up. Verify live status changes in the student's session. Cleanup is available after Picked Up or Rejected. It deletes the upload and retains the request record. External files stay with their provider.
 - If live changes appear only after a minute, check the publication and the browser's WebSocket connection. Visible tabs periodically refresh as a fallback.
+
+## 6. Academics and review tests
+
+- Under Admin → Faculty, check the five subjects and eleven teachers. EGP stands for English General Paper. Reload open sessions after changing the roster.
+- Create a Physics assignment in Practical with a teacher, due date and small PDF. Check that filtering by Theory hides it and Practical shows it. Test View PDF and Download.
+- Submit a forwarded notice as a student. Verify a second student cannot see it. Under Admin → Review & Confirm, reject one test submission and use Review & edit to tag another, attach a PDF and choose Approve & Publish. Check that only the approved item appears in Notices. New admin submissions also require approval.
+- Click Request Print from each published PDF. Check the title, change the copy count and submit. Verify the queue opens the same file, with a material_path and no duplicate in print-files. Replacing an attachment preserves the queued file for the admin. Cleanup buttons apply only to individual print uploads. Keep shared PDFs while any material or outstanding job uses them.
+- Test with an actual student session. SQL Editor runs with elevated rights and cannot demonstrate student visibility by itself.
+
+## 7. Optional inbound email webhook
+
+The [Edge Function](supabase/functions/ingest-email/index.ts) accepts normalized JSON over HTTPS. A trusted server-side inbound mail relay must validate the provider's signature, extract plain text, deduplicate deliveries and transform Mailgun or Brevo payloads into the format below. Reviewers attach PDFs in the portal.
+
+1. In Supabase Edge Function Secrets, set `INGEST_SECRET` to a private random token with at least 32 bytes of entropy. Store the same value in your relay's secret manager. Supabase provides the project URL and service role key to the function. Keep all three server credentials out of the frontend and repository.
+2. With Supabase CLI installed, run these commands from the repository root, substituting your project reference.
+
+```sh
+supabase login
+supabase functions deploy ingest-email --project-ref YOUR_PROJECT_REF --no-verify-jwt
+```
+
+3. The function checks the shared bearer token itself. Configure the relay to POST to `https://YOUR_PROJECT_REF.supabase.co/functions/v1/ingest-email` with `Content-Type: application/json` and an Authorization header containing `Bearer ` followed by the token. Send this JSON structure.
+
+```json
+{"subject":"Email subject","text":"Plain-text email body"}
+```
+
+4. Verify an unauthenticated request returns 401 and a valid request returns 202. Check Admin → Review & Confirm before publishing. The handler accepts a maximum 32 KiB request, 150 title characters and 6,000 body characters. It ignores caller-supplied status, role and attachment fields.
 
 ## Operating limits
 

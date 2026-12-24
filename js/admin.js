@@ -1,3 +1,4 @@
+import { assignments, roster } from "./assignments.js";
 import {
   state,
   db,
@@ -28,16 +29,20 @@ export function dashboard(view) {
   view.append(stats, tabs);
   for (const [title, table, key, value] of [
     ["Total students", "profiles", "role", "student"],
-    ["Total groups", "groups"],
+    ["Pending review", "notices", "status", "pending_review"],
     ["Pending prints", "print_requests", "status", "Pending"],
-    ["Active notices", "notices"],
+    ["Active assignments", "assignments"],
   ]) {
+    if (state.legacy && (table === "assignments" || table === "notices"))
+      continue;
     const count = el("strong", "", "…");
     stats.append(el("div", "card", el("small", "", title), count));
     watch(
       table,
       async () => {
         let q = db.from(table).select("id", { head: true, count: "exact" });
+        if (table === "assignments")
+          q = q.gte("due_date", new Date().toLocaleDateString("sv-SE"));
         if (key) q = q.eq(key, value);
         const result = await q;
         if (result.error) throw result.error;
@@ -48,11 +53,19 @@ export function dashboard(view) {
   }
   const panels = [];
   for (const [name, render] of [
+    ["Review & Confirm", (v) => notices(v, true)],
+    ["Assignments", assignments],
+    ["Faculty", roster],
     ["Print queue", (v) => queue(v, true)],
     ["Users", users],
     ["Groups", groups],
     ["Notices", notices],
   ]) {
+    if (
+      state.legacy &&
+      ["Assignments", "Faculty", "Review & Confirm"].includes(name)
+    )
+      continue;
     const panel = el("section", "stack");
     panel.setAttribute("aria-label", name);
     const tab = button(name, () => {

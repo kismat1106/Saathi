@@ -94,9 +94,17 @@ export function chat(view) {
           );
         history.append(el("div", own ? "bubble mine" : "bubble", head, m.body));
       }
-      history.scrollTop = bottom
-        ? history.scrollHeight
-        : top + Math.max(0, history.scrollHeight - height);
+      history.scrollTo({
+        top: bottom
+          ? history.scrollHeight
+          : top + Math.max(0, history.scrollHeight - height),
+        behavior:
+          bottom &&
+          top > 0 &&
+          matchMedia("(prefers-reduced-motion: no-preference)").matches
+            ? "smooth"
+            : "instant",
+      });
     },
     history,
   );

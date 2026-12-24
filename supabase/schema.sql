@@ -140,4 +140,122 @@ begin
 end $$;
 revoke execute on function public.mark_cleaned(uuid) from public,anon;
 grant execute on function public.mark_cleaned(uuid) to authenticated;
+-- SAATHI ACADEMICS UPGRADE (existing v1 projects start here, include COMMIT)
+-- For v1 only, start a transaction with BEGIN before running this block.
+create table public.subjects (
+ id uuid primary key default gen_random_uuid(),
+ name text unique not null check(length(btrim(name)) between 1 and 60),
+ physics boolean not null default false
+);
+create table public.teachers (
+ id uuid primary key default gen_random_uuid(),
+ subject_id uuid not null references public.subjects,
+ name text not null check(length(btrim(name)) between 1 and 80),
+ unique(subject_id,name), unique(subject_id,id)
+);
+insert into public.subjects(name,physics) values ('Physics',true),('Chemistry',false),
+ ('Mathematics',false),('Computer Science',false),('EGP',false);
+insert into public.teachers(subject_id,name)
+ select s.id, t.teacher from public.subjects s join (values
+ ('Physics','Shreeram'),('Physics','Balram'),('Physics','Basudev'),
+ ('Chemistry','Chiranjibi'),('Chemistry','Saroj'),('Chemistry','Deepa'),
+ ('Mathematics','Rakes'),('Mathematics','Arjun'),('Mathematics','Lalit'),
+ ('Computer Science','Dependra'),('EGP','Manoj')) t(subject,teacher) on s.name=t.subject;
+
+update public.groups set name=case name when 'Maths' then 'Mathematics'
+ when 'CS' then 'Computer Science' when 'Physics' then 'Physics - Theory' end
+ where section is null and name in ('Maths','CS','Physics');
+insert into public.groups(name)
+ select title from (values ('General'),('Physics - Theory'),('Physics - Practical'),
+ ('Chemistry'),('Mathematics'),('Computer Science'),('EGP')) g(title)
+ where not exists(select from public.groups where section is null and name=g.title);
+
+create table public.assignments (
+ id uuid primary key default gen_random_uuid(),
+ title text not null check(length(btrim(title)) between 1 and 150),
+ body text not null check(length(btrim(body)) between 1 and 6000),
+ due_date date not null,
+ subject_id uuid not null references public.subjects,
+ teacher_id uuid not null,
+ foreign key(subject_id,teacher_id) references public.teachers(subject_id,id),
+ track text check(track in ('Theory','Practical')),
+ section text references public.sections,
+ pdf_path text check(pdf_path ~ '^[a-f0-9-]+[.]pdf$'),
+ created_at timestamptz not null default now()
+);
+alter table public.notices
+ add column subject_id uuid references public.subjects,
+ add column teacher_id uuid,
+ add foreign key(subject_id,teacher_id) references public.teachers(subject_id,id),
+ add check(teacher_id is null or subject_id is not null),
+ add column track text check(track in ('Theory','Practical')),
+ add column pdf_path text check(pdf_path ~ '^[a-f0-9-]+[.]pdf$'),
+ add column source text not null default 'Notice' check(source in ('Notice','Forwarded email','Webhook')),
+ add column status text not null default 'published' check(status in ('pending_review','published','rejected'));
+alter table public.notices alter column status set default 'pending_review';
+
+create function public.check_material() returns trigger language plpgsql set search_path='' as $$
+declare is_physics boolean;
+begin
+ if tg_table_name='notices' and tg_op='INSERT' then new.status:='pending_review'; end if;
+ if new.subject_id is not null then
+  select physics into is_physics from public.subjects where id=new.subject_id;
+ end if;
+ if (new.track is not null and not coalesce(is_physics,false))
+ or (tg_table_name='assignments' and is_physics and new.track is null)
+ then raise exception 'Choose Theory or Practical only for Physics'; end if;
+ return new;
+end $$;
+create trigger validate_assignment before insert or update on public.assignments
+ for each row execute function public.check_material();
+create trigger validate_notice before insert or update on public.notices
+ for each row execute function public.check_material();
+
+alter table public.subjects enable row level security;
+alter table public.teachers enable row level security;
+alter table public.assignments enable row level security;
+revoke all on public.subjects,public.teachers,public.assignments from public,anon,authenticated;
+grant select,insert,update,delete on public.subjects,public.teachers,public.assignments to authenticated;
+create policy subject_read on public.subjects for select to authenticated using(true);
+create policy teacher_read on public.teachers for select to authenticated using(true);
+create policy subject_manage on public.subjects to authenticated using(public.is_admin()) with check(public.is_admin());
+create policy teacher_manage on public.teachers to authenticated using(public.is_admin()) with check(public.is_admin());
+create policy assignments_read on public.assignments for select to authenticated using(
+ section is null or section=(select p.section from public.profiles p where p.id=auth.uid()));
+create policy assignments_manage on public.assignments to authenticated using(public.is_admin()) with check(public.is_admin());
+drop policy notice_read on public.notices;
+create policy notice_read on public.notices for select to authenticated using(
+ status='published' and (section is null or section=(select p.section from public.profiles p where p.id=auth.uid())));
+create policy notice_submit on public.notices for insert to authenticated with check(
+ status='pending_review' and not pinned and source <> 'Webhook' and pdf_path is null
+ and (section is null or section=(select p.section from public.profiles p where p.id=auth.uid())));
+grant insert on public.notices to service_role;
+
+insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
+ values('assignments','assignments',false,10485760,array['application/pdf']);
+create policy material_upload on storage.objects for insert to authenticated with check(
+ bucket_id='assignments' and public.is_admin() and name ~ '^[a-f0-9-]+[.]pdf$');
+create policy material_read on storage.objects for select to authenticated using(
+ bucket_id='assignments' and (public.is_admin()
+ or exists(select from public.assignments a where a.pdf_path=storage.objects.name)
+ or exists(select from public.notices n where n.pdf_path=storage.objects.name and n.status='published')));
+
+-- Preserve the original PDF for queued jobs even if a teacher replaces the attachment.
+alter table public.print_requests drop constraint print_requests_check,
+ add column material_path text, add column material_title text,
+ add check(num_nonnulls(file_path,link,material_path)=1);
+grant insert(material_path) on public.print_requests to authenticated;
+create function public.resolve_material() returns trigger language plpgsql set search_path='' as $$
+begin
+ if new.material_path is not null then
+  select title into new.material_title from (
+    select title from public.assignments where pdf_path=new.material_path
+    union all select title from public.notices where pdf_path=new.material_path and status='published'
+  ) visible limit 1;
+  if not found then raise exception 'Attachment unavailable'; end if;
+ end if;
+ return new;
+end $$;
+create trigger link_material before insert on public.print_requests for each row execute function public.resolve_material();
+alter publication supabase_realtime add table public.assignments,public.subjects,public.teachers;
 commit;

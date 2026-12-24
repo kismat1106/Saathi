@@ -1,5 +1,7 @@
 import {
   state,
+  modal,
+  refresh,
   db,
   read,
   watch,
@@ -24,7 +26,12 @@ function safeLink(value) {
     throw Error("Use a public HTTPS sharing link.");
   return url.href;
 }
-export function printing(view) {
+export function requestPrint(item) {
+  const dialog = modal("Request Print");
+  dialog.append(el("p", "", item.title + " · PDF"));
+  printing(dialog, item);
+}
+export function printing(view, item) {
   const file = input("file", 80, false),
     link = input("url", 2048, false),
     copies = input("number"),
@@ -37,8 +44,12 @@ export function printing(view) {
   const form = el(
     "form",
     "card",
-    label("PDF, JPEG or PNG · up to 10 MB", file),
-    label("Or paste an HTTPS sharing link", link),
+    ...(item
+      ? []
+      : [
+          label("PDF, JPEG or PNG · up to 10 MB", file),
+          label("Or paste an HTTPS sharing link", link),
+        ]),
     el(
       "div",
       "grid",
@@ -50,12 +61,16 @@ export function printing(view) {
     label("Notes (optional)", notes),
     save("Submit print request"),
   );
-  view.append(form, el("h2", "", "My requests"));
-  const load = queue(view);
+  view.append(form);
+  if (!item) {
+    view.append(el("h2", "", "My requests"));
+    queue(view);
+  }
   let uploaded;
   submit(form, async () => {
     const source = file.files[0];
-    if (!!source === !!link.value) throw Error("Choose one file or one link.");
+    if (!item && !!source === !!link.value)
+      throw Error("Choose one file or one link.");
     const job = {
       copies: +copies.value,
       color_mode: color.value,
@@ -63,7 +78,8 @@ export function printing(view) {
       page_size: size.value,
       notes: notes.value.trim(),
     };
-    if (source) {
+    if (item) job.material_path = item.pdf_path;
+    else if (source) {
       const ext = {
         "application/pdf": "pdf",
         "image/jpeg": "jpg",
@@ -82,7 +98,8 @@ export function printing(view) {
     uploaded = null;
     form.reset();
     toast("Request submitted");
-    load();
+    if (item) view.close();
+    refresh("print_requests");
   });
 }
 export function queue(view, manage = false) {
@@ -131,6 +148,7 @@ export function queue(view, manage = false) {
           ),
           el("p", "", j.notes || ""),
         );
+        if (j.material_title) card.append(el("b", "", j.material_title));
         const controls = actions();
         if (j.link) {
           try {
@@ -150,7 +168,12 @@ export function queue(view, manage = false) {
           controls.append(
             button("Download file", async () => {
               const { signedUrl } = await read(
-                bucket().createSignedUrl(j.file_path, 60, { download: true }),
+                (j.material_path
+                  ? db.storage.from("assignments")
+                  : bucket()
+                ).createSignedUrl(j.material_path || j.file_path, 60, {
+                  download: true,
+                }),
               );
               location.assign(signedUrl);
             }),

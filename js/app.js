@@ -1,3 +1,4 @@
+import { assignments } from "./assignments.js";
 import {
   state,
   connect,
@@ -24,7 +25,7 @@ function theme(light) {
   $("#theme").textContent = light ? "☾" : "☼";
   localStorage.setItem("theme", light ? "light" : "dark");
 }
-theme(localStorage.getItem("theme") === "light");
+theme(localStorage.getItem("theme") !== "dark");
 $("#theme").onclick = () =>
   theme(!document.documentElement.classList.contains("light"));
 const form = $("#account"),
@@ -73,13 +74,20 @@ submit(form, async () => {
   } else await read(db.auth.signInWithPassword(credentials));
 });
 function route() {
+  document.querySelectorAll("dialog").forEach((d) => d.close());
   clearListeners();
-  const pages = { Notices: notices, Chat: chat, Print: printing };
+  const pages = {
+    Assignments: assignments,
+    Notices: notices,
+    Chat: chat,
+    Print: printing,
+  };
+  if (state.legacy) delete pages.Assignments;
   if (admin()) pages.Admin = dashboard;
   const current =
     Object.keys(pages).find(
       (k) => k.toLowerCase() === location.hash.slice(1),
-    ) || "Notices";
+    ) || (state.legacy ? "Notices" : "Assignments");
   $("nav").replaceChildren(
     ...Object.keys(pages).map((k) =>
       button(
@@ -104,6 +112,14 @@ function route() {
     () => read(db.from("sections").select().order("name")),
     (rows) => (state.sections = rows.map((r) => r.name)),
   );
+  if (state.legacy && admin())
+    view.append(
+      el(
+        "p",
+        "card",
+        "Run the Saathi Academics upgrade in Supabase to enable assignments and notice review.",
+      ),
+    );
   pages[current](view);
 }
 async function boot() {
@@ -126,6 +142,18 @@ async function boot() {
   state.me = await read(
     db.from("profiles").select().eq("id", session.user.id).single(),
   );
+  try {
+    [state.subjects, state.teachers] = await Promise.all(
+      ["subjects", "teachers"].map((table) =>
+        read(db.from(table).select().order("name")),
+      ),
+    );
+  } catch (error) {
+    if (!["PGRST205", "42P01"].includes(error.code)) throw error;
+    state.legacy = true;
+    state.subjects = [];
+    state.teachers = [];
+  }
   $("#gate").hidden = true;
   $("#portal").hidden = false;
   $("#profile").append(
@@ -137,6 +165,7 @@ async function boot() {
   route();
   const channel = db.channel("portal");
   const tables = [
+    ...(state.legacy ? [] : ["assignments"]),
     "messages",
     "notices",
     "groups",

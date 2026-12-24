@@ -139,3 +139,14 @@ export function watch(table, fetchRows, paint, target) {
   load();
   return load;
 }
+
+export function modal(title) {
+  const dialog = el("dialog");
+  const close = button("Close", () => dialog.close());
+  dialog.setAttribute("aria-label", title);
+  dialog.append(row(el("h2", "", title), close));
+  document.body.append(dialog);
+  dialog.onclose = () => dialog.remove();
+  dialog.showModal();
+  return dialog;
+}
