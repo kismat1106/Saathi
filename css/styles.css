@@ -656,3 +656,15 @@ body:has(dialog[open]) {
     bottom: calc(112px + env(safe-area-inset-bottom));
   }
 }
+
+.notification-controls {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 6px;
+}
+.notification-controls small:empty {
+  display: none;
+}
+#profile .notification-controls button {
+  grid-area: auto;
+}

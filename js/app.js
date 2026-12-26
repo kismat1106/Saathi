@@ -1,5 +1,5 @@
 import { school } from "./school.js";
-import { enableNotifications, notify } from "./notifications.js";
+import { notificationControls, notify } from "./notifications.js";
 import { assignments } from "./assignments.js";
 import {
   state,
@@ -179,8 +179,7 @@ async function boot() {
     el("small", "", state.me.section + " · " + state.me.role),
     button("Sign out", () => read(db.auth.signOut({ scope: "local" }))),
   );
-  if ("Notification" in window && "serviceWorker" in navigator)
-    $("#profile").append(button("Enable notifications", enableNotifications));
+  const setConnection = notificationControls();
   window.onhashchange = route;
   route();
   const channel = db.channel("portal");
@@ -202,8 +201,22 @@ async function boot() {
         if (table === "receipts" && eventType === "INSERT") {
           refresh("print_requests");
           const message = "Payment received · " + record.request_id.slice(0, 8);
-          toast(message);
           notify(message);
+        }
+        if (eventType === "INSERT") {
+          if (table === "assignments") notify("New assignment");
+          if (
+            admin() &&
+            table === "notices" &&
+            record.status === "pending_review"
+          )
+            notify("New notice awaiting review");
+          if (
+            admin() &&
+            table === "print_requests" &&
+            record.user_id !== state.me.id
+          )
+            notify("New print request");
         }
         if (table === "school_posts" && eventType === "INSERT")
           notify(record.board + " announcement");
@@ -229,6 +242,7 @@ async function boot() {
       },
     );
   channel.subscribe((status) => {
+    setConnection(status);
     if (status === "SUBSCRIBED") tables.forEach(refresh);
   });
   setInterval(() => {
