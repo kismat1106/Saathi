@@ -1,6 +1,7 @@
+import { liveAlerts } from "./live-alerts.js";
 import { remember, sendReset, modal, input, label, save } from "./supabase.js";
 import { school } from "./school.js";
-import { notificationControls, notify } from "./notifications.js";
+import { notificationControls } from "./notifications.js";
 import { assignments } from "./assignments.js";
 import {
   state,
@@ -173,21 +174,41 @@ function showRecovery(session) {
 }
 async function boot() {
   const hash = new URLSearchParams(location.hash.slice(1));
-  const recovery = hash.get("type") === "recovery" && hash.has("access_token");
-  if (hash.has("error") || new URLSearchParams(location.search).has("error")) {
-    history.replaceState(null, "", location.pathname);
-    toast("This link is invalid or expired. Request a fresh link.");
-  }
+  const query = new URLSearchParams(location.search);
+  const tokenHash =
+    query.get("type") === "recovery" ? query.get("token_hash") : null;
+  const recovery = !!tokenHash || hash.get("type") === "recovery";
+  const error =
+    hash.get("error_description") ||
+    query.get("error_description") ||
+    hash.get("error") ||
+    query.get("error");
+  if (recovery || error) history.replaceState(null, "", location.pathname);
   if (!(await connect(recovery)))
     throw Error(
       "Connect your Supabase project in js/config.js to enable sign-in.",
     );
-  const { session } = await read(db.auth.getSession());
-  if (recovery) {
-    if (session) return showRecovery(session);
-    location.replace(new URL("./", location.href));
+  function resetFailed(message) {
+    $("#setup").hidden = false;
+    $("#setup").textContent =
+      message + " Request a fresh link via Forgot password.";
+  }
+  if (error) resetFailed("This reset link is invalid or expired.");
+  if (recovery && !error) {
+    const result = tokenHash
+      ? await db.auth.verifyOtp({ token_hash: tokenHash, type: "recovery" })
+      : hash.has("access_token") && hash.has("refresh_token")
+        ? await db.auth.setSession({
+            access_token: hash.get("access_token"),
+            refresh_token: hash.get("refresh_token"),
+          })
+        : null;
+    if (result?.data?.session && !result.error)
+      return showRecovery(result.data.session);
+    resetFailed("This reset link could not be opened.");
     return;
   }
+  const { session } = await read(db.auth.getSession());
   db.auth.onAuthStateChange((event, next) => {
     if (event !== "INITIAL_SESSION" && session?.user.id !== next?.user.id)
       location.reload();
@@ -236,6 +257,7 @@ async function boot() {
   const setConnection = notificationControls();
   window.onhashchange = route;
   route();
+  const checkAlert = liveAlerts();
   const channel = db.channel("portal");
   const tables = [
     ...(state.legacy ? [] : ["assignments"]),
@@ -252,47 +274,8 @@ async function boot() {
       { event: "*", schema: "public", table },
       ({ eventType, new: record, old }) => {
         refresh(table);
-        if (table === "receipts" && eventType === "INSERT") {
-          refresh("print_requests");
-          const message = "Payment received · " + record.request_id.slice(0, 8);
-          notify(message);
-        }
-        if (eventType === "INSERT") {
-          if (table === "assignments") notify("New assignment");
-          if (
-            admin() &&
-            table === "notices" &&
-            record.status === "pending_review"
-          )
-            notify("New notice awaiting review");
-          if (
-            admin() &&
-            table === "print_requests" &&
-            record.user_id !== state.me.id
-          )
-            notify("New print request");
-        }
-        if (table === "school_posts" && eventType === "INSERT")
-          notify(record.board + " announcement");
-        if (
-          table === "messages" &&
-          eventType === "INSERT" &&
-          record.sender_id !== state.me.id
-        )
-          notify("New chat message");
-        if (
-          table === "notices" &&
-          eventType === "UPDATE" &&
-          record.status === "published" &&
-          old?.status !== "published"
-        )
-          notify("Check Notices for updates");
-        if (
-          table === "print_requests" &&
-          eventType === "UPDATE" &&
-          record.user_id === state.me.id
-        )
-          notify("Your print request was updated");
+        if (table === "receipts") refresh("print_requests");
+        checkAlert(table, eventType, record, old);
       },
     );
   channel.subscribe((status) => {

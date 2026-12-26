@@ -64,7 +64,10 @@ export function calculate(jobs, expenses, from, to) {
     else cash += amount;
     lines.push({
       date,
-      description: "Print " + job.id.slice(0, 8),
+      description:
+        (job.profiles?.full_name || "Unknown requester") +
+        " · Print " +
+        job.id.slice(0, 8),
       type: paid ? job.payment_method : "Unpaid",
       amount,
     });
@@ -344,7 +347,7 @@ export function statements(view) {
         const result = await Promise.all([
           all(
             "print_requests",
-            "id,created_at,status,pages_per_copy,copies,price_npr,payment_method,receipts(confirmed_at)",
+            "id,created_at,status,pages_per_copy,copies,price_npr,payment_method,profiles(full_name),receipts(confirmed_at)",
             "id",
           ),
           all("print_expenses", "id,description,spent_on,amount_paisa", "id"),

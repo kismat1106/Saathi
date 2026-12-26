@@ -129,3 +129,11 @@ After the school migration, run [20260719_statements.sql](supabase/migrations/20
 Choose a date range in Nepal time or leave both dates blank for all entries. Add expense records with date, description and amount in NPR. Confirm the details before saving. Use Refresh to pick up changes made in other sessions and Export PDF to download the displayed statement.
 
 The net balance is confirmed cash and eSewa receipts minus expenses. Unpaid jobs use request dates and confirmed jobs use receipt dates. Rejected unpaid jobs are omitted. Jobs without a price are flagged and excluded from money totals. Page counts include copies for included jobs, including pending ones.
+
+## 13. Troubleshoot alerts and password reset
+
+The test notification checks device permission. Real alerts also need an authenticated session and network access. Saathi listens to Realtime and checks recent updates about every 20 seconds while open. Browsers may slow this down in background tabs. Test by using a second account to submit a print request or send a chat message. A closed site still needs a Web Push backend.
+
+For reset links, check your Supabase Authentication URL Configuration. Set Site URL to `https://saathi.work.gd/` and add the exact same URL to Redirect URLs. Request a fresh link from that HTTPS address using an existing account. The built-in Supabase email service can only deliver to project team members. Configure custom SMTP for student accounts and check the Auth logs if email does not arrive.
+
+In Authentication → Email Templates → Reset password, use the standard `{{ .ConfirmationURL }}` link. If an email security scanner automatically consumes one-time links, an alternative is `{{ .RedirectTo }}?type=recovery&token_hash={{ .TokenHash }}`. The latter lets Saathi verify the recovery token when the user opens it.

@@ -34,9 +34,13 @@ export async function connect(recovery = false) {
       localStorage.removeItem(key);
     },
   };
-  if (recovery) sessionStorage.removeItem("saathi-recovery");
   const auth = recovery
-    ? { storageKey: "saathi-recovery", storage: sessionStorage }
+    ? {
+        storageKey: "saathi-recovery",
+        persistSession: false,
+        detectSessionInUrl: false,
+        autoRefreshToken: false,
+      }
     : { storage };
   db = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth });
   return true;

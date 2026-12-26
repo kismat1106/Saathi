@@ -79,14 +79,13 @@ export function notificationControls() {
     connection.hidden = status === "SUBSCRIBED";
     connection.textContent = connection.hidden
       ? ""
-      : "Live alerts disconnected. Check your connection and reload.";
+      : "Live alerts disconnected. Saathi checks for updates in the background.";
   };
 }
 
 export async function notify(body) {
   if (!document.hidden) {
     toast(body);
-    return;
   }
   if (!supported() || Notification.permission !== "granted") return;
   try {
