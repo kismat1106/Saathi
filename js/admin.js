@@ -1,3 +1,4 @@
+import { sendReset } from "./supabase.js";
 import { assignments, roster } from "./assignments.js";
 import {
   state,
@@ -100,6 +101,14 @@ function users(view) {
             el("b", "", p.full_name + " · " + p.section),
             el("p", "", p.email + " · " + p.role),
           ),
+        );
+        line.append(
+          button("Send reset email", async () => {
+            if (!confirm("Send a password reset link to " + p.email + "?"))
+              return;
+            await sendReset(p.email);
+            toast("Password reset requested.");
+          }),
         );
         const role = p.role === "student" ? "admin" : "student";
         if (p.id !== state.me.id)

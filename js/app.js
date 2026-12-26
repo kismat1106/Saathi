@@ -1,3 +1,4 @@
+import { remember, sendReset, modal, input, label, save } from "./supabase.js";
 import { school } from "./school.js";
 import { notificationControls, notify } from "./notifications.js";
 import { assignments } from "./assignments.js";
@@ -35,6 +36,7 @@ const form = $("#account"),
 let signup = false;
 function mode(create) {
   signup = create;
+  $("#login-tools").hidden = create;
   $("fieldset").hidden = $("fieldset").disabled = !create;
   $("#signin").classList.toggle("active", !create);
   $("#signup").classList.toggle("active", create);
@@ -52,6 +54,7 @@ $("#signin").onclick = () => mode(false);
 $("#signup").onclick = () => mode(true);
 submit(form, async () => {
   if (!db) return toast("Configure Supabase in js/config.js first.");
+  remember(!signup && fields.remember.checked);
   const credentials = {
     email: fields.email.value.trim(),
     password: fields.password.value,
@@ -128,12 +131,63 @@ function route() {
     );
   pages[current](view);
 }
+$("#forgot").onclick = () => {
+  const dialog = modal("Forgot password?");
+  const email = input("email", 254);
+  email.value = fields.email.value;
+  const request = el(
+    "form",
+    "",
+    label("Account email", email),
+    save("Send reset link"),
+  );
+  dialog.append(request);
+  email.focus();
+  submit(request, async () => {
+    if (!db) throw Error("Wait for Saathi to connect and try again.");
+    await sendReset(email.value.trim());
+    request.replaceChildren(
+      el(
+        "p",
+        "",
+        "If this email has an account, check its inbox for a password reset link.",
+      ),
+    );
+  });
+};
+function showRecovery(session) {
+  const reset = $("#reset-password");
+  form.hidden = $(".tabs").hidden = true;
+  $("#auth-title").textContent = "Reset password";
+  $("#intro").textContent = "Choose a new password for " + session.user.email;
+  reset.hidden = false;
+  reset.elements.password.focus();
+  submit(reset, async () => {
+    const password = reset.elements.password.value;
+    if (password !== reset.elements.confirm.value)
+      throw Error("The passwords don’t match.");
+    await read(db.auth.updateUser({ password }));
+    await db.auth.signOut({ scope: "local" });
+    location.replace(new URL("./", location.href));
+  });
+}
 async function boot() {
-  if (!(await connect()))
+  const hash = new URLSearchParams(location.hash.slice(1));
+  const recovery = hash.get("type") === "recovery" && hash.has("access_token");
+  if (hash.has("error") || new URLSearchParams(location.search).has("error")) {
+    history.replaceState(null, "", location.pathname);
+    toast("This link is invalid or expired. Request a fresh link.");
+  }
+  if (!(await connect(recovery)))
     throw Error(
       "Connect your Supabase project in js/config.js to enable sign-in.",
     );
   const { session } = await read(db.auth.getSession());
+  if (recovery) {
+    if (session) return showRecovery(session);
+    location.replace(new URL("./", location.href));
+    return;
+  }
   db.auth.onAuthStateChange((event, next) => {
     if (event !== "INITIAL_SESSION" && session?.user.id !== next?.user.id)
       location.reload();

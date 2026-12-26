@@ -169,7 +169,31 @@
               autocomplete="current-password"
               required
           /></label>
+          <div id="login-tools" class="row">
+            <label><input type="checkbox" name="remember" />Remember me</label>
+            <button type="button" id="forgot">Forgot password?</button>
+          </div>
           <button class="primary">Sign in &nbsp; →</button>
+        </form>
+        <form id="reset-password" hidden>
+          <label
+            >New password<input
+              type="password"
+              name="password"
+              required
+              autocomplete="new-password"
+              minlength="6"
+          /></label>
+          <label
+            >Confirm new password<input
+              type="password"
+              name="confirm"
+              required
+              autocomplete="new-password"
+              minlength="6"
+          /></label>
+          <button class="primary">Save new password</button>
+          <a href="./">Return to sign in</a>
         </form>
         <p id="setup" role="alert" hidden></p>
       </section>

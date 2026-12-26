@@ -1,11 +1,44 @@
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js";
 export let db;
 export const state = { sections: ["ASB"] };
-export async function connect() {
+export function remember(enabled) {
+  sessionStorage.setItem("saathi.remember", String(enabled));
+}
+export async function sendReset(email) {
+  await read(
+    db.auth.resetPasswordForEmail(email, {
+      redirectTo: new URL("./", location.href).href,
+    }),
+  );
+}
+
+export async function connect(recovery = false) {
   if (!SUPABASE_URL || !SUPABASE_ANON_KEY) return false;
   const { createClient } =
     await import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/+esm");
-  db = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  const storage = {
+    getItem(key) {
+      return sessionStorage.getItem(key) ?? localStorage.getItem(key);
+    },
+    setItem(key, value) {
+      const preference = sessionStorage.getItem("saathi.remember");
+      const persistent =
+        preference === null
+          ? localStorage.getItem(key) !== null
+          : preference === "true";
+      (persistent ? sessionStorage : localStorage).removeItem(key);
+      (persistent ? localStorage : sessionStorage).setItem(key, value);
+    },
+    removeItem(key) {
+      sessionStorage.removeItem(key);
+      localStorage.removeItem(key);
+    },
+  };
+  if (recovery) sessionStorage.removeItem("saathi-recovery");
+  const auth = recovery
+    ? { storageKey: "saathi-recovery", storage: sessionStorage }
+    : { storage };
+  db = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth });
   return true;
 }
 export async function read(query) {

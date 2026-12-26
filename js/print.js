@@ -1,3 +1,4 @@
+import { printActions } from "./printer.js";
 import {
   uploadId,
   state,
@@ -343,6 +344,8 @@ export function queue(view, manage = false) {
             }),
           );
         if (manage) {
+          if (!j.link && !j.cleaned_at && j.status !== "Rejected")
+            card.append(printActions(j));
           const status = select(statuses, j.status);
           controls.append(
             label("Change status", status),
