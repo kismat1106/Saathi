@@ -1,3 +1,4 @@
+import { statements } from "./statements.js";
 import { sendReset } from "./supabase.js";
 import { assignments, roster } from "./assignments.js";
 import {
@@ -58,6 +59,7 @@ export function dashboard(view) {
     ["Assignments", assignments],
     ["Faculty", roster],
     ["Print queue", (v) => queue(v, true)],
+    ...(state.school ? [["Statements", statements]] : []),
     ["Users", users],
     ["Groups", groups],
     ["Notices", notices],
@@ -69,7 +71,9 @@ export function dashboard(view) {
       continue;
     const panel = el("section", "stack");
     panel.setAttribute("aria-label", name);
+    const reload = render(panel);
     const tab = button(name, () => {
+      if (render === statements) reload();
       for (const [b, p] of panels) {
         p.hidden = p !== panel;
         b.setAttribute("aria-pressed", p === panel);
@@ -79,7 +83,6 @@ export function dashboard(view) {
     panels.push([tab, panel]);
     tabs.append(tab);
     view.append(panel);
-    render(panel);
   }
   tabs.firstChild.click();
 }

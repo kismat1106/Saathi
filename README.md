@@ -111,7 +111,7 @@ After the class workflow migration, run [20260718_school.sql](supabase/migration
 
 - Admins publish and edit announcements in SAS EVENTS and VISTAS. Interested toggles a response per announcement. Only admins see the roster.
 - The total covers every page including both sides of a duplex print. Shared links show Price pending. Upload a PDF for an immediate quote. Check actual pages against the browser estimate before collecting payment.
-- Cash is the default. The eSewa option requires an approved school payment QR image at the site root named esewa-qr.png, publicly visible on Pages. It becomes available once the image loads and the job has a total.
+- Cash is the default. The eSewa option uses the approved school payment QR from the private school-payments bucket. It becomes available once the image loads and the job has a total.
 - Verify receipt in the school's payment records before choosing Confirm payment received. The receipt appears on the request and triggers a Realtime alert for the owner while connected. A static QR cannot verify a transfer. No automatic eSewa merchant callback is configured.
 
 ## 11. Print from the admin queue and recover accounts
@@ -120,3 +120,12 @@ After the class workflow migration, run [20260718_school.sql](supabase/migration
 - For manual duplex PDFs choose Even pages, reinsert the paper according to the printer's feed direction, then choose Odd pages. Each pass uses ascending page order. For odd-length documents allow an extra blank sheet for the last page. Use Open file if the browser blocks automatic printing. External sharing links use their provider's viewer.
 - Enable Supabase email delivery, keep the recovery template's confirmation URL and add the exact deployed root URL (including the trailing slash) to Authentication → URL Configuration → Redirect URLs. For the custom domain use `https://saathi.work.gd/`. Test with a confirmed account. Forgot password and Admin → Users → Send reset email both send the link directly to the registered address.
 - Remember me saves the Supabase session in browser storage across restarts. Leaving it unchecked uses tab session storage. Sign out on shared devices.
+
+
+## 12. Admin printing statements
+
+After the school migration, run [20260719_statements.sql](supabase/migrations/20260719_statements.sql) once in Supabase SQL Editor. Reload and open Admin → Statements. Use School eSewa QR to preview and save the approved PNG (up to 2 MB). Only administrators can replace it. Signed-in students can view it from Print after reopening the form. A static QR requires manual receipt confirmation.
+
+Choose a date range in Nepal time or leave both dates blank for all entries. Add expense records with date, description and amount in NPR. Confirm the details before saving. Use Refresh to pick up changes made in other sessions and Export PDF to download the displayed statement.
+
+The net balance is confirmed cash and eSewa receipts minus expenses. Unpaid jobs use request dates and confirmed jobs use receipt dates. Rejected unpaid jobs are omitted. Jobs without a price are flagged and excluded from money totals. Page counts include copies for included jobs, including pending ones.

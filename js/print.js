@@ -57,14 +57,32 @@ async function countPages(source) {
   return count;
 }
 
-const qrURL = new URL("../esewa-qr.png", import.meta.url);
+async function loadQR(image) {
+  const { data, error } = await db.storage
+    .from("school-payments")
+    .download("esewa.png");
+  if (error || !data) return false;
+  const url = URL.createObjectURL(data);
+  try {
+    image.src = url;
+    await image.decode();
+    return true;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
 function showQR(amount) {
   const dialog = modal("eSewa");
   const image = el("img", "payment-qr");
   image.alt = "School eSewa payment QR";
-  image.src = qrURL.href;
-  image.onerror = () =>
-    image.replaceWith(el("p", "error", "QR unavailable. Please choose Cash."));
+  loadQR(image)
+    .catch(() => false)
+    .then((ok) => {
+      if (!ok)
+        image.replaceWith(
+          el("p", "error", "QR unavailable. Please choose Cash."),
+        );
+    });
   dialog.append(
     image,
     total(amount, "Confirm the recipient and amount before paying."),
@@ -113,8 +131,13 @@ export function printing(view, item) {
     );
   }
   if (state.school) {
-    qr.onload = updateQuote;
-    qr.src = qrURL.href;
+    loadQR(qr)
+      .then((ok) => {
+        if (ok) updateQuote();
+      })
+      .catch(() => {
+        qrHint.hidden = false;
+      });
   }
   method.onchange = () => {
     if (method.value === "eSewa") showQR(amount());
