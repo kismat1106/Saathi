@@ -1,3 +1,4 @@
+import { school } from "./school.js";
 import { enableNotifications, notify } from "./notifications.js";
 import { assignments } from "./assignments.js";
 import {
@@ -83,17 +84,21 @@ function route() {
     Chat: chat,
     Print: printing,
   };
+  if (state.school) {
+    for (const board of ["SAS EVENTS", "VISTAS"])
+      pages[board] = (v) => school(v, board);
+  }
   if (state.legacy) delete pages.Assignments;
   if (admin()) pages.Admin = dashboard;
   const current =
     Object.keys(pages).find(
-      (k) => k.toLowerCase() === location.hash.slice(1),
+      (k) => k.toLowerCase().replaceAll(" ", "-") === location.hash.slice(1),
     ) || (state.legacy ? "Notices" : "Assignments");
   $("nav").replaceChildren(
     ...Object.keys(pages).map((k) =>
       button(
         k,
-        () => (location.hash = k.toLowerCase()),
+        () => (location.hash = k.toLowerCase().replaceAll(" ", "-")),
         k === current ? "active" : "",
       ),
     ),
@@ -160,6 +165,13 @@ async function boot() {
     if (error && !["42703", "PGRST204"].includes(error.code)) throw error;
     state.classWorkflow = !error;
   }
+  if (state.classWorkflow) {
+    const { error } = await db
+      .from("print_requests")
+      .select("payment_method")
+      .limit(0);
+    state.school = !error;
+  }
   $("#gate").hidden = true;
   $("#portal").hidden = false;
   $("#profile").append(
@@ -179,6 +191,7 @@ async function boot() {
     "groups",
     "sections",
     "print_requests",
+    ...(state.school ? ["school_posts", "interests", "receipts"] : []),
   ];
   for (const table of tables)
     channel.on(
@@ -186,6 +199,14 @@ async function boot() {
       { event: "*", schema: "public", table },
       ({ eventType, new: record, old }) => {
         refresh(table);
+        if (table === "receipts" && eventType === "INSERT") {
+          refresh("print_requests");
+          const message = "Payment received · " + record.request_id.slice(0, 8);
+          toast(message);
+          notify(message);
+        }
+        if (table === "school_posts" && eventType === "INSERT")
+          notify(record.board + " announcement");
         if (
           table === "messages" &&
           eventType === "INSERT" &&

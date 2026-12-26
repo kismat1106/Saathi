@@ -96,10 +96,20 @@ Apply [the class workflow migration](supabase/migrations/20260717_class_workflow
 
 In **Admin → Review & Confirm**, tag the email with its subject and track. Choose the target under **Post to chat on approval**, then approve. The chat shows the reviewed title and expandable email text. Both follow the notice's access rules. Open Notices for PDFs. Leave the chat unselected to publish without a chat announcement.
 
-Print pricing uses NPR 10 per started block of three pages across all copies. For instance, 3 pages × 1 copy is NPR 10 and 4 pages × 1 copy is NPR 20. Requesters enter pages per copy and the database computes the quote. Existing requests retain a blank price. The site does not collect payments.
+Print pricing uses NPR 10 per started block of three pages across all copies. For instance, 3 pages × 1 copy is NPR 10 and 4 pages × 1 copy is NPR 20. The browser reads PDF page counts and treats images as one page. The database computes the quote from that count and copies. Existing requests retain a blank price. Payment confirmation is manual.
 
 Use **Enable notifications** in your profile to opt in on each device. Browser notifications supplement Realtime while a Saathi tab remains open. On iOS, add Saathi to the Home Screen and open it from there for supported web notifications. Delivery when Saathi is closed requires a push backend.
 
 ## 9. Schedule the Gmail bridge
 
 Use the Apps Script project running under the Gmail account that receives the mail. Verify that one safe email labeled Saathi reaches Review & Confirm when you run syncSaathiEmails manually. Then select the clock icon (**Triggers**) and add a trigger with function **syncSaathiEmails**, event source **Time-driven**, type **Minutes timer**, and interval **Every 5 minutes**. Authorize with the receiving account. Keep one trigger for this function. Both the teacher allowlist and manual Saathi label use that schedule.
+
+
+## 10. School boards and payment receipts
+
+After the class workflow migration, run [20260718_school.sql](supabase/migrations/20260718_school.sql) once in the Supabase SQL Editor and reload. The frontend checks for the new columns before showing the two school boards and payment methods.
+
+- Admins publish and edit announcements in SAS EVENTS and VISTAS. Interested toggles a response per announcement. Only admins see the roster.
+- The total covers every page including both sides of a duplex print. Shared links show Price pending. Upload a PDF for an immediate quote. Check actual pages against the browser estimate before collecting payment.
+- Cash is the default. The eSewa option requires an approved school payment QR image at the site root named esewa-qr.png, publicly visible on Pages. It becomes available once the image loads and the job has a total.
+- Verify receipt in the school's payment records before choosing Confirm payment received. The receipt appears on the request and triggers a Realtime alert for the owner while connected. A static QR cannot verify a transfer. No automatic eSewa merchant callback is configured.

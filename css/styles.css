@@ -612,3 +612,47 @@ body:has(dialog[open]) {
 .mine details a {
   color: inherit;
 }
+
+.price {
+  display: grid;
+  gap: 6px;
+  padding: 20px;
+  border-radius: 16px;
+  background: var(--soft);
+}
+.price strong {
+  font-size: clamp(1.8rem, 5vw, 2.6rem);
+  line-height: 1.1;
+  color: var(--ink);
+}
+.price small {
+  color: var(--fg);
+}
+.price small:first-child {
+  font-weight: 700;
+  letter-spacing: 0.09em;
+}
+.payment-qr {
+  width: min(100%, 320px);
+  margin: auto;
+}
+@media (max-width: 799px) {
+  nav:has(button:nth-child(6)) {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    padding: 4px 6px calc(4px + env(safe-area-inset-bottom));
+  }
+  nav:has(button:nth-child(7)) {
+    grid-template-columns: 1.4fr 1fr 1fr 1fr;
+  }
+  nav:has(button:nth-child(6)) button {
+    padding: 4px 2px;
+    font-size: 0.79rem;
+  }
+  #portal:has(nav button:nth-child(6)) #view {
+    margin-bottom: calc(140px + env(safe-area-inset-bottom));
+  }
+  #toast {
+    bottom: calc(112px + env(safe-area-inset-bottom));
+  }
+}
